@@ -142,6 +142,10 @@ function toast(msg) {
   }, 3000);
 }
 
+let ROULETTE_SPINNING = false;
+let ROULETTE_TIMER = null;
+let LAST_ROULETTE_ID = null;
+
 function openModal(html) {
   const m = $("#modal");
   $("#modalBody").innerHTML =
@@ -150,6 +154,9 @@ function openModal(html) {
 }
 
 function closeModal() {
+  clearTimeout(ROULETTE_TIMER);
+  ROULETTE_TIMER = null;
+  ROULETTE_SPINNING = false;
   $("#modal")?.classList.remove("open");
 }
 
@@ -251,8 +258,17 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 
 function spotDistanceKm(s) {
   if (!USER_LOC) return null;
-  const key = String(s.area || "").trim().toLowerCase();
-  const coords = AREA_COORDS[key];
+  const key = String(s.area || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  let coords = AREA_COORDS[key];
+  if (!coords && key) {
+    const matchKey = Object.keys(AREA_COORDS).find((k) => key.includes(k) || k.includes(key));
+    if (matchKey) coords = AREA_COORDS[matchKey];
+  }
   if (!coords) return null;
   return haversineKm(USER_LOC.lat, USER_LOC.lng, coords[0], coords[1]);
 }
@@ -268,8 +284,26 @@ function spotMenuText(s) {
 
 function matches(s, q) {
   if (!q) return true;
-  const hay = (s.name + " " + s.area + " " + (s.special || "") + " " + (s.menu || []).map((m) => menuText(m)).join(" ")).toLowerCase();
-  return hay.includes(q.toLowerCase());
+  const clean = String(q).toLowerCase().replace(/[^\w\s$'-]/g, " ").trim();
+  if (!clean) return true;
+  const hay = (
+    s.name +
+    " " +
+    s.area +
+    " " +
+    (s.special || "") +
+    " " +
+    (s.tags || "") +
+    " " +
+    (s.category || "") +
+    " " +
+    (s.menu || []).map((m) => menuText(m)).join(" ")
+  ).toLowerCase();
+  if (hay.includes(clean)) return true;
+  const stop = new Set(["in", "at", "near", "by", "find", "show", "me", "the", "a", "an", "for", "with", "spot", "spots", "food", "eats", "some", "any", "want", "to", "eat"]);
+  const words = clean.split(/\s+/).filter((w) => w && !stop.has(w));
+  if (!words.length) return false;
+  return words.every((w) => hay.includes(w));
 }
 
 function filteredSpots() {
@@ -311,8 +345,17 @@ function spotCard(s) {
 
 function renderHome() {
   const list = filteredSpots();
+  const qTrim = FILTER.q.trim();
   $("#homeCount").textContent = `${list.length} spot${list.length === 1 ? "" : "s"} • ${SPOTS.length} total`;
-  $("#homeList").innerHTML = list.map(spotCard).join("") || `<div class="sec"><p class="mut">No spots match your filters. Tap Clear to see all spots.</p></div>`;
+  const emptyHtml = qTrim
+    ? `<div class="sec"><p class="voice-status warn" style="margin-top:0">Sorry, that isn't on the list — I couldn't find "${esc(qTrim)}". Try chicken, beef, doubles, roti, or an area like Chaguanas.</p><button class="chip" data-act="clearFilters" style="margin-top:10px">Show All Spots</button></div>`
+    : `<div class="sec"><p class="mut">No spots match your filters. Tap Clear to see all spots.</p></div>`;
+  $("#homeList").innerHTML = list.map(spotCard).join("") || emptyHtml;
+
+  ["#forYou", "#specialsSec", "#trendSec", "#top10Sec"].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.style.display = qTrim ? "none" : "";
+  });
 
   const top = [...SPOTS].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 3);
   $("#forYou").innerHTML = `<h2>⭐ For You</h2><p class="sub" style="margin-bottom:10px">Top rated picks right now</p><div class="stack">${top.map(spotCard).join("")}</div>`;
@@ -585,21 +628,108 @@ function doCompare() {
   $("#compareOut").innerHTML = `<div class="sec" style="overflow-x:auto"><table><tr><th>Spot</th><th>Item</th><th>Price</th><th>Rating</th></tr>${rows}</table></div>`;
 }
 
-function roulette() {
-  if (!SPOTS.length) return;
+function spinRoulette() {
+  if (ROULETTE_SPINNING || !SPOTS.length) return;
+  ROULETTE_SPINNING = true;
+  clearTimeout(ROULETTE_TIMER);
+
+  const btn = $("#spinAgainBtn");
+  const wheel = $("#rouletteWheel");
+  const resEl = $("#rouletteResult");
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add("spinning");
+    btn.textContent = "🎲 Spinning...";
+  }
+  if (resEl) {
+    resEl.innerHTML = `<p class="mut">Spinning the wheel...</p>`;
+  }
+
   const pool = filteredSpots().length ? filteredSpots() : SPOTS;
-  const s = pool[Math.floor(Math.random() * pool.length)];
-  openModal(`<h2>🎲 Yuh eating here:</h2>
-  <h3 style="margin-top:10px;font-size:1.35rem">${esc(s.name)}</h3>
-  <p class="mut" style="margin-top:4px">${esc(s.area)} • ${"$".repeat(s.price || 1)} • ⭐ ${s.rating || 4.5}</p>
-  <p style="margin-top:10px">${esc(spotMenuText(s))}</p>
-  <div class="chips" style="margin-top:14px">
-    <button class="primary" data-act="openSpot" data-id="${esc(s.id)}">View Spot</button>
-    <button class="chip" data-act="roulette">🎲 Spin Again</button>
-  </div>`);
+  const choices = pool.length > 1 ? pool.filter((x) => x.id !== LAST_ROULETTE_ID) : pool;
+  const s = choices[Math.floor(Math.random() * choices.length)] || pool[0];
+  LAST_ROULETTE_ID = s.id;
+
+  if (wheel) {
+    wheel.style.transition = "none";
+    wheel.style.transform = "rotate(0deg)";
+    void wheel.offsetWidth;
+    const deg = 1080 + Math.floor(Math.random() * 360);
+    wheel.style.transition = "transform 0.9s cubic-bezier(.17,.67,.22,1)";
+    wheel.style.transform = `rotate(${deg}deg)`;
+  }
+
+  ROULETTE_TIMER = setTimeout(() => {
+    try {
+      const out = $("#rouletteResult");
+      if (out) {
+        out.innerHTML = `
+          <h3 style="margin-top:4px;font-size:1.35rem">${esc(s.name)}</h3>
+          <p class="mut" style="margin-top:4px">${esc(s.area)} • ${"$".repeat(s.price || 1)} • ⭐ ${s.rating || 4.5}</p>
+          <p style="margin-top:8px">${esc(spotMenuText(s))}</p>
+          <div class="chips" style="justify-content:center;margin-top:10px">
+            <button class="primary" data-act="openSpot" data-id="${esc(s.id)}">View Spot</button>
+          </div>
+        `;
+      }
+    } finally {
+      ROULETTE_SPINNING = false;
+      const b = $("#spinAgainBtn");
+      if (b) {
+        b.disabled = false;
+        b.classList.remove("spinning");
+        b.textContent = "🎲 Spin Again";
+      }
+    }
+  }, 920);
 }
 
-function nearMe() {
+function roulette() {
+  if (!SPOTS.length) {
+    toast("No spots available yet");
+    return;
+  }
+  ROULETTE_SPINNING = false;
+  openModal(`<h2>🎲 Food Roulette</h2>
+  <div class="roulette-stage">
+    <div class="roulette-wheel-wrap">
+      <div class="roulette-pointer">▼</div>
+      <div id="rouletteWheel" class="roulette-wheel">
+        <div class="roulette-center">🍔</div>
+      </div>
+    </div>
+    <div id="rouletteResult" style="width:100%">
+      <p class="mut">Spinning the wheel...</p>
+    </div>
+    <div class="chips" style="justify-content:center;margin-top:4px">
+      <button id="spinAgainBtn" class="chip accent-chip" data-act="spinRoulette">🎲 Spin Again</button>
+    </div>
+  </div>`);
+  spinRoulette();
+}
+
+function showNearMeHelp(reason) {
+  const box = $("#nearMeStatus");
+  const isDenied = reason === "denied";
+  const msg = isDenied
+    ? "Location is blocked. Go to Settings > Apps > What We Eating > Permissions > Location > Allow, then tap Near Me again."
+    : "Turn on Location / GPS on your phone, then try again.";
+  if (box) {
+    box.innerHTML = `
+      <div>${isDenied ? "📍" : "📡"} <b>${esc(msg)}</b></div>
+      <div class="chips" style="margin-top:2px">
+        ${isDenied && isCapacitor() ? `<button class="chip sm accent-chip" data-act="openAppSettings">⚙️ Open App Settings</button>` : ""}
+        <button class="chip sm ${isDenied && isCapacitor() ? "" : "accent-chip"}" data-act="retryNearMe">📍 Try Again</button>
+        <button class="chip sm" data-act="dismissNearMeHelp">✕ Dismiss</button>
+      </div>
+    `;
+    box.style.display = "flex";
+  }
+  toast(isDenied ? "Location blocked — allow it in App Settings" : "Turn on Location / GPS, then try again");
+}
+
+async function nearMe() {
+  const box = $("#nearMeStatus");
   if (NEAR_ME_ON) {
     NEAR_ME_ON = false;
     USER_LOC = null;
@@ -608,30 +738,56 @@ function nearMe() {
       $("#fSort").value = "rec";
     }
     $("#nearMeBtn")?.classList.remove("on");
+    if (box) box.style.display = "none";
     renderHome();
     toast("Near Me turned off");
     return;
   }
 
-  const activateWithCoords = (lat, lng, fallbackNote) => {
-    USER_LOC = { lat, lng };
-    NEAR_ME_ON = true;
-    FILTER.sort = "near";
-    $("#fSort").value = "near";
-    $("#nearMeBtn")?.classList.add("on");
-    renderHome();
-    toast(fallbackNote || "📍 Sorted by closest spots");
-  };
+  if (box) box.style.display = "none";
 
   if (!navigator.geolocation) {
-    activateWithCoords(10.6486, -61.4514, "📍 Near Me ON (centered on San Juan, T&T)");
+    showNearMeHelp("gps");
     return;
   }
-  toast("Getting your location...");
+
+  if (navigator.permissions?.query) {
+    try {
+      const perm = await navigator.permissions.query({ name: "geolocation" });
+      if (perm.state === "denied") {
+        NEAR_ME_ON = false;
+        USER_LOC = null;
+        $("#nearMeBtn")?.classList.remove("on");
+        showNearMeHelp("denied");
+        return;
+      }
+    } catch (_) {}
+  }
+
+  toast("📍 Getting your GPS location...");
   navigator.geolocation.getCurrentPosition(
-    (pos) => activateWithCoords(pos.coords.latitude, pos.coords.longitude),
-    () => activateWithCoords(10.6486, -61.4514, "📍 Location blocked — showing distances from central T&T"),
-    { timeout: 6000 }
+    (pos) => {
+      USER_LOC = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      NEAR_ME_ON = true;
+      FILTER.sort = "near";
+      $("#fSort").value = "near";
+      $("#nearMeBtn")?.classList.add("on");
+      if (box) box.style.display = "none";
+      renderHome();
+      toast("📍 Sorted by nearest spots");
+    },
+    (err) => {
+      NEAR_ME_ON = false;
+      USER_LOC = null;
+      $("#nearMeBtn")?.classList.remove("on");
+      if (FILTER.sort === "near") {
+        FILTER.sort = "rec";
+        $("#fSort").value = "rec";
+      }
+      renderHome();
+      showNearMeHelp(err && err.code === 1 ? "denied" : "gps");
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
   );
 }
 
@@ -853,6 +1009,7 @@ async function handleScanFiles(fileList) {
 }
 
 let ACTIVE_RECORDER = null;
+let VOICE_SEARCH_BUSY = false;
 
 async function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
@@ -867,21 +1024,34 @@ async function blobToBase64(blob) {
 }
 
 async function recordAndTranscribe() {
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-    return null;
+  if (typeof window.AndroidBridge?.hasAudioPermission === "function") {
+    try {
+      if (!window.AndroidBridge.hasAudioPermission()) {
+        window.AndroidBridge.requestAudioPermission?.();
+        return "__PERM_REQUESTED__";
+      }
+    } catch (_) {}
   }
+
   if (ACTIVE_RECORDER && ACTIVE_RECORDER.state === "recording") {
     try {
       ACTIVE_RECORDER.stop();
     } catch (_) {}
-    return "";
+    return "__STOPPED__";
   }
+
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    return null;
+  }
+
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  } catch (_) {
-    toast("Voice not supported - type instead");
-    return "";
+  } catch (err) {
+    if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+      return "__PERM_DENIED__";
+    }
+    return null;
   }
 
   return new Promise((resolve) => {
@@ -893,7 +1063,7 @@ async function recordAndTranscribe() {
         stream.getTracks().forEach((t) => {
           try { t.stop(); } catch (_) {}
         });
-        resolve(txt || "");
+        resolve(txt);
       }
     };
 
@@ -906,14 +1076,11 @@ async function recordAndTranscribe() {
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) chunks.push(ev.data);
       };
-      recorder.onerror = () => {
-        toast("Voice not supported - type instead");
-        finish("");
-      };
+      recorder.onerror = () => finish(null);
       recorder.onstop = async () => {
         try {
           const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
-          if (blob.size < 256) return finish("");
+          if (blob.size < 256) return finish(null);
           toast("⏳ Transcribing...");
           const audioBase64 = await blobToBase64(blob);
           const res = await fetchWithTimeout(API("/.netlify/functions/transcribe"), {
@@ -923,10 +1090,10 @@ async function recordAndTranscribe() {
           }, 15000);
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Transcribe failed");
-          finish(data.text || data.transcript || "");
+          const txt = (data.text || data.transcript || "").trim();
+          finish(txt || "");
         } catch (_) {
-          toast("Voice not supported - type instead");
-          finish("");
+          finish(null);
         }
       };
 
@@ -938,8 +1105,7 @@ async function recordAndTranscribe() {
         }
       }, 5000);
     } catch (_) {
-      toast("Voice not supported - type instead");
-      finish("");
+      finish(null);
     }
   });
 }
@@ -947,15 +1113,14 @@ async function recordAndTranscribe() {
 async function speechRecognitionFallback() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    toast("Voice not supported - type instead");
-    return "";
+    return null;
   }
   return new Promise((resolve) => {
     let settled = false;
     const done = (val) => {
       if (!settled) {
         settled = true;
-        resolve(val || "");
+        resolve(val);
       }
     };
     try {
@@ -963,8 +1128,14 @@ async function speechRecognitionFallback() {
       r.lang = "en-US";
       r.interimResults = false;
       r.maxAlternatives = 1;
-      r.onresult = (e) => done(e.results?.[0]?.[0]?.transcript || "");
-      r.onerror = () => done("");
+      r.onresult = (e) => done((e.results?.[0]?.[0]?.transcript || "").trim());
+      r.onerror = (e) => {
+        if (e && (e.error === "not-allowed" || e.error === "service-not-allowed")) {
+          done("__PERM_DENIED__");
+        } else {
+          done("");
+        }
+      };
       r.onend = () => done("");
       r.start();
       setTimeout(() => {
@@ -972,26 +1143,109 @@ async function speechRecognitionFallback() {
         done("");
       }, 7000);
     } catch (_) {
-      done("");
+      done(null);
     }
   });
 }
 
-async function voiceToText() {
+async function voiceToText(keepCode = false) {
   const recResult = await recordAndTranscribe();
-  if (recResult !== null) return recResult;
+  if (recResult === "__PERM_REQUESTED__" || recResult === "__PERM_DENIED__" || recResult === "__STOPPED__") {
+    if (recResult === "__PERM_REQUESTED__") toast("Allow Microphone permission, then tap mic again");
+    if (recResult === "__PERM_DENIED__") toast("Microphone blocked — enable in Settings > Permissions");
+    return keepCode ? recResult : "";
+  }
+  if (recResult !== null && recResult !== "") return recResult;
+
   const srResult = await speechRecognitionFallback();
-  if (!srResult) toast("Voice not supported - type instead");
-  return srResult;
+  if (srResult === "__PERM_DENIED__") {
+    toast("Microphone blocked — enable in Settings > Permissions");
+    return keepCode ? "__PERM_DENIED__" : "";
+  }
+  if (srResult === null && recResult === null) {
+    if (!keepCode) toast("Voice not supported — type instead");
+    return keepCode ? "__UNSUPPORTED__" : "";
+  }
+  if (!srResult && !keepCode) toast("Didn't catch that — try again or type");
+  return srResult || "";
 }
 
 async function voiceSearch() {
-  const t = await voiceToText();
-  if (t) {
+  const btn = $("#voiceSearchBtn");
+  const statusEl = $("#voiceStatus");
+
+  if (VOICE_SEARCH_BUSY && ACTIVE_RECORDER && ACTIVE_RECORDER.state === "recording") {
+    try {
+      ACTIVE_RECORDER.stop();
+    } catch (_) {}
+    return;
+  }
+  if (VOICE_SEARCH_BUSY) return;
+
+  VOICE_SEARCH_BUSY = true;
+  if (btn) btn.classList.add("listening");
+  if (statusEl) {
+    statusEl.className = "voice-status";
+    statusEl.textContent = "🎤 Listening... say a food or area (e.g. chicken, beef, Chaguanas)";
+  }
+
+  try {
+    const raw = await voiceToText(true);
+    if (raw === "__STOPPED__") return;
+    if (raw === "__PERM_REQUESTED__") {
+      if (statusEl) {
+        statusEl.className = "voice-status warn";
+        statusEl.textContent = "🎤 Allow Microphone permission when prompted, then tap the mic again.";
+      }
+      return;
+    }
+    if (raw === "__PERM_DENIED__") {
+      if (statusEl) {
+        statusEl.className = "voice-status warn";
+        statusEl.textContent = "🎤 Microphone blocked — go to Settings > Apps > What We Eating > Permissions > Microphone > Allow.";
+      }
+      return;
+    }
+    if (raw === "__UNSUPPORTED__") {
+      if (statusEl) {
+        statusEl.className = "voice-status warn";
+        statusEl.textContent = "🎤 Voice input is not available on this browser — type in the search bar instead.";
+      }
+      toast("Voice not supported — type instead");
+      return;
+    }
+
+    const t = String(raw || "").replace(/[.!?]+$/g, "").trim();
+    if (!t) {
+      if (statusEl) {
+        statusEl.className = "voice-status warn";
+        statusEl.textContent = "🎤 Didn't catch that — tap the mic and say a food or area (e.g. chicken, beef, Chaguanas).";
+      }
+      toast("Didn't catch that — try again");
+      return;
+    }
+
     $("#vQ").value = t;
     FILTER.q = t;
     renderHome();
-    toast("Heard: " + t);
+    const matchesCount = filteredSpots().length;
+    if (!matchesCount) {
+      const sorryMsg = `Sorry, I couldn't find "${t}" — try chicken, beef, doubles, roti.`;
+      if (statusEl) {
+        statusEl.className = "voice-status warn";
+        statusEl.textContent = sorryMsg;
+      }
+      toast("Sorry, that isn't on the list");
+    } else {
+      if (statusEl) {
+        statusEl.className = "voice-status";
+        statusEl.textContent = `🎤 Heard "${t}" — ${matchesCount} spot${matchesCount === 1 ? "" : "s"} found`;
+      }
+      toast("Heard: " + t);
+    }
+  } finally {
+    VOICE_SEARCH_BUSY = false;
+    if (btn) btn.classList.remove("listening");
   }
 }
 
@@ -1661,6 +1915,7 @@ document.addEventListener("click", (e) => {
       const q = el.dataset.q || "";
       FILTER.q = FILTER.q.toLowerCase() === q.toLowerCase() ? "" : q;
       $("#vQ").value = FILTER.q;
+      if ($("#voiceStatus")) $("#voiceStatus").textContent = "";
       renderHome();
       break;
     }
@@ -1670,16 +1925,34 @@ document.addEventListener("click", (e) => {
       USER_LOC = null;
       $("#vQ").value = "";
       $("#nearMeBtn")?.classList.remove("on");
+      if ($("#voiceStatus")) $("#voiceStatus").textContent = "";
+      if ($("#nearMeStatus")) $("#nearMeStatus").style.display = "none";
       renderAll();
       break;
     case "nearMe":
       nearMe();
+      break;
+    case "retryNearMe":
+      NEAR_ME_ON = false;
+      nearMe();
+      break;
+    case "dismissNearMeHelp":
+      if ($("#nearMeStatus")) $("#nearMeStatus").style.display = "none";
+      break;
+    case "openAppSettings":
+      try {
+        window.location.href = "intent:#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;data=package:com.wavelord.whatweeating;end";
+      } catch (_) {}
+      toast("Go to Settings > Apps > What We Eating > Permissions > Location > Allow");
       break;
     case "voiceSearch":
       voiceSearch();
       break;
     case "roulette":
       roulette();
+      break;
+    case "spinRoulette":
+      spinRoulette();
       break;
     case "doCompare":
       doCompare();
@@ -1869,6 +2142,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("input", (e) => {
   if (e.target.id === "vQ") {
     FILTER.q = e.target.value;
+    if (!FILTER.q.trim() && $("#voiceStatus")) $("#voiceStatus").textContent = "";
     renderHome();
   }
   if (e.target.closest("#v-add")) {

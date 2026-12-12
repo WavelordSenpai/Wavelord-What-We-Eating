@@ -685,3 +685,96 @@ body:not(.is-capacitor) .cap-only { display: none !important; }
   .clear-btn { width: 100%; }
   .menuRow { grid-template-columns: 1fr 72px 32px; }
 }
+
+/* Home Voice Search Listening State & Status */
+#voiceSearchBtn.listening {
+  background: #ff4d2e;
+  border-color: #ffffff;
+  color: #ffffff;
+  animation: micPulse 1s ease-in-out infinite;
+}
+@keyframes micPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 77, 46, .7); transform: scale(1); }
+  50% { box-shadow: 0 0 0 10px rgba(255, 77, 46, 0); transform: scale(1.07); }
+}
+.voice-status {
+  margin-top: 6px;
+  font-size: .85rem;
+  font-weight: 600;
+  color: var(--gold);
+  min-height: 0;
+}
+.voice-status:empty { display: none; }
+.voice-status.warn { color: #ffb8a8; }
+
+/* Near Me Location Help Banner */
+.nearme-help {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #24181a;
+  border: 1px solid var(--red);
+  color: #ffffff;
+  font-size: .88rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Roulette Spinning Wheel */
+.roulette-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+.roulette-wheel-wrap {
+  position: relative;
+  width: 140px;
+  height: 140px;
+  margin: 6px auto 4px;
+  display: grid;
+  place-items: center;
+}
+.roulette-pointer {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 1.25rem;
+  z-index: 3;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, .75);
+}
+.roulette-wheel {
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  border: 4px solid #ffffff;
+  background: conic-gradient(
+    #ff4d2e 0deg 60deg,
+    #ff9a00 60deg 120deg,
+    #2a2a33 120deg 180deg,
+    #ff4d2e 180deg 240deg,
+    #ff9a00 240deg 300deg,
+    #2a2a33 300deg 360deg
+  );
+  display: grid;
+  place-items: center;
+  box-shadow: 0 10px 28px rgba(255, 77, 46, .35);
+  will-change: transform;
+}
+.roulette-center {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #1c1c22;
+  border: 2px solid #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
+}
+#spinAgainBtn.spinning {
+  opacity: .72;
+}
+
