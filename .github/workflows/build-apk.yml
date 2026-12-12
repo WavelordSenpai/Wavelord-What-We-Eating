@@ -43,12 +43,16 @@ jobs:
           ls -lh capacitor.config.* || true
           test -f capacitor.config.js || (echo "capacitor.config.js MISSING - add it" && exit 1)
 
+      # FIXED - Icons are in assets/, not root. Copy from both places.
       - name: Build www/
         run: |
           mkdir -p www www/assets
           cp index.html app.js style.css manifest.json sw.js www/ || true
-          cp icon-192.png icon-512.png www/ || true
+          cp icon-192.png icon-512.png www/ 2>/dev/null || true
+          cp assets/icon-192.png assets/icon-512.png www/ 2>/dev/null || true
+          cp assets/icon-192.png assets/icon-512.png . 2>/dev/null || true
           cp -r assets/* www/assets/ 2>/dev/null || true
+          ls -lh www/*.png www/assets/*.png || true
           test -f www/index.html || (echo "index.html missing in www/" && exit 1)
 
       - name: Capacitor sync
@@ -56,7 +60,6 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
-      # FIXED - Install Pillow FIRST, then make icons. Fallback to copy if Pillow fails.
       - name: Install Pillow for icons
         run: |
           python3 -m pip install --upgrade pip
