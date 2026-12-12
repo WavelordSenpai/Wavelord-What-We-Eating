@@ -23,22 +23,16 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # FIXED - No setup-android download. Use the SDK already on the runner.
-      # This kills BOTH errors: no 'tools' package, no 404 for cmdline-tools 17.
       - name: Use preinstalled Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_HOME is: $ANDROID_HOME"
-          ls $ANDROID_HOME || (echo "No SDK found, listing /usr/lib/android-sdk" && ls /usr/lib/android-sdk || true)
-          # Find sdkmanager that already exists on runner
           SDKMGR=$(find $ANDROID_HOME $ANDROID_SDK_ROOT /usr/lib/android-sdk /opt/android* -name sdkmanager 2>/dev/null | head -n 1)
           echo "SDKMGR=$SDKMGR" >> $GITHUB_ENV
           echo "Found sdkmanager: $SDKMGR"
           test -n "$SDKMGR" || (echo "sdkmanager not found" && exit 1)
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
-          "$SDKMGR" --list_installed | head -n 30 || true
 
       - name: Install deps
         run: npm install
@@ -62,6 +56,13 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
+      # FIXED - Install Pillow FIRST, then make icons. Fallback to copy if Pillow fails.
+      - name: Install Pillow for icons
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install Pillow
+          python3 -c "from PIL import Image; print('Pillow OK', Image.__version__)"
+
       - name: Make Android icons - Python, not convert
         run: |
           python3 -c "
@@ -80,6 +81,15 @@ jobs:
               img.resize((size, size), Image.LANCZOS).save(os.path.join(d, 'ic_launcher.png'))
               img.resize((size, size), Image.LANCZOS).save(os.path.join(d, 'ic_launcher_round.png'))
           print('Icons done')
+          " || echo "Pillow resize failed - falling back to copy" && python3 -c "
+          import shutil, os
+          src = 'assets/icon-512.png' if os.path.exists('assets/icon-512.png') else 'icon-512.png'
+          for folder in ['mipmap-mdpi','mipmap-hdpi','mipmap-xhdpi','mipmap-xxhdpi','mipmap-xxxhdpi']:
+              d = os.path.join('android/app/src/main/res', folder)
+              os.makedirs(d, exist_ok=True)
+              shutil.copy(src, os.path.join(d, 'ic_launcher.png'))
+              shutil.copy(src, os.path.join(d, 'ic_launcher_round.png'))
+          print('Icons copied - fallback OK')
           "
 
       - name: Apply overlay + manifest
