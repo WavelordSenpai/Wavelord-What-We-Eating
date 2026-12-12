@@ -43,7 +43,6 @@ jobs:
           ls -lh capacitor.config.* || true
           test -f capacitor.config.js || (echo "capacitor.config.js MISSING - add it" && exit 1)
 
-      # FIXED - Icons are in assets/, not root. Copy from both places.
       - name: Build www/
         run: |
           mkdir -p www www/assets
@@ -94,6 +93,19 @@ jobs:
               shutil.copy(src, os.path.join(d, 'ic_launcher_round.png'))
           print('Icons copied - fallback OK')
           "
+
+      # NEW - THIS IS THE ICON FIX. Deletes the default XML that was overriding your PNG.
+      - name: Kill default adaptive icon - force YOUR PNG icon
+        run: |
+          echo "Before:"
+          find android/app/src/main/res -name "ic_launcher*" || true
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          rm -f android/app/src/main/res/drawable/ic_launcher_foreground.xml
+          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+          rm -f android/app/src/main/res/values/ic_launcher_background.xml
+          echo "After - only PNGs left:"
+          find android/app/src/main/res -name "ic_launcher*" || true
+          ls -lh android/app/src/main/res/mipmap-xxxhdpi/ || true
 
       - name: Apply overlay + manifest
         run: |
