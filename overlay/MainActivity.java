@@ -27,8 +27,9 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    // FIXED - was protected, BridgeActivity has it public
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         // Expose bridge to app.js: window.AndroidBridge.minimizeToBubble()
         // Capacitor WebView: addJavascriptInterface is on the Bridge webview
@@ -39,8 +40,9 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    // FIXED - was protected, this was the crash. Must be public.
     @Override
-    protected void onResume() {
+    public void onResume() {
         super.onResume();
         try {
             getBridge().getWebView().addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
@@ -72,8 +74,9 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    // FIXED - was protected, must be public to match BridgeActivity
     @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_OVERLAY) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
