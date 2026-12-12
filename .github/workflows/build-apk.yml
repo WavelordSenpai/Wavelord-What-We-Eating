@@ -23,17 +23,24 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # FIXED - No more 'tools' package. This is what was crashing.
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          build-tools: 34.0.0
+          cmdline-tools-version: 17.0
 
-      - name: Export SDK + accept licenses
+      - name: Accept licenses + install platforms
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
           SDKMGR=$(find $ANDROID_HOME/cmdline-tools -name sdkmanager | head -n 1)
-          echo "SDKMGR=$SDKMGR" >> $GITHUB_ENV
+          echo "Using sdkmanager: $SDKMGR"
           yes | "$SDKMGR" --licenses > /dev/null || true
+          # DO NOT ask for 'tools' - it does not exist anymore
           "$SDKMGR" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          "$SDKMGR" --list_installed || true
 
       - name: Install deps
         run: npm install
@@ -57,7 +64,6 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
-      # NO convert / NO ImageMagick - use Python Pillow which is already on runner
       - name: Make Android icons - Python, not convert
         run: |
           python3 -c "
@@ -68,24 +74,14 @@ jobs:
               src = 'icon-512.png'
           print('Using icon:', src)
           img = Image.open(src).convert('RGBA')
-          # Android launcher sizes
-          sizes = {
-              'mipmap-mdpi': 48,
-              'mipmap-hdpi': 72,
-              'mipmap-xhdpi': 96,
-              'mipmap-xxhdpi': 144,
-              'mipmap-xxxhdpi': 192,
-          }
+          sizes = {'mipmap-mdpi': 48, 'mipmap-hdpi': 72, 'mipmap-xhdpi': 96, 'mipmap-xxhdpi': 144, 'mipmap-xxxhdpi': 192}
           base = 'android/app/src/main/res'
           for folder, size in sizes.items():
               d = os.path.join(base, folder)
               os.makedirs(d, exist_ok=True)
-              out = os.path.join(d, 'ic_launcher.png')
-              img.resize((size, size), Image.LANCZOS).save(out)
-              # round icon = same file
+              img.resize((size, size), Image.LANCZOS).save(os.path.join(d, 'ic_launcher.png'))
               img.resize((size, size), Image.LANCZOS).save(os.path.join(d, 'ic_launcher_round.png'))
-              print('Made', out)
-          print('Icons done - no convert needed')
+          print('Icons done')
           "
 
       - name: Apply overlay + manifest
