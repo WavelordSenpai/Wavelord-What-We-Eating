@@ -23,24 +23,22 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # FIXED - No more 'tools' package. This is what was crashing.
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          api-level: 34
-          build-tools: 34.0.0
-          cmdline-tools-version: 17.0
-
-      - name: Accept licenses + install platforms
+      # FIXED - No setup-android download. Use the SDK already on the runner.
+      # This kills BOTH errors: no 'tools' package, no 404 for cmdline-tools 17.
+      - name: Use preinstalled Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
-          SDKMGR=$(find $ANDROID_HOME/cmdline-tools -name sdkmanager | head -n 1)
-          echo "Using sdkmanager: $SDKMGR"
+          echo "ANDROID_HOME is: $ANDROID_HOME"
+          ls $ANDROID_HOME || (echo "No SDK found, listing /usr/lib/android-sdk" && ls /usr/lib/android-sdk || true)
+          # Find sdkmanager that already exists on runner
+          SDKMGR=$(find $ANDROID_HOME $ANDROID_SDK_ROOT /usr/lib/android-sdk /opt/android* -name sdkmanager 2>/dev/null | head -n 1)
+          echo "SDKMGR=$SDKMGR" >> $GITHUB_ENV
+          echo "Found sdkmanager: $SDKMGR"
+          test -n "$SDKMGR" || (echo "sdkmanager not found" && exit 1)
           yes | "$SDKMGR" --licenses > /dev/null || true
-          # DO NOT ask for 'tools' - it does not exist anymore
           "$SDKMGR" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
-          "$SDKMGR" --list_installed || true
+          "$SDKMGR" --list_installed | head -n 30 || true
 
       - name: Install deps
         run: npm install
