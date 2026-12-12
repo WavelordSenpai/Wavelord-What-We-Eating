@@ -348,7 +348,7 @@ function renderHome() {
   const qTrim = FILTER.q.trim();
   $("#homeCount").textContent = `${list.length} spot${list.length === 1 ? "" : "s"} • ${SPOTS.length} total`;
   const emptyHtml = qTrim
-    ? `<div class="sec"><p class="voice-status warn" style="margin-top:0">Sorry, that isn't on the list — I couldn't find "${esc(qTrim)}". Try chicken, beef, doubles, roti, or an area like Chaguanas.</p><button class="chip" data-act="clearFilters" style="margin-top:10px">Show All Spots</button></div>`
+    ? `<div class="sec"><p class="voice-status warn" style="margin-top:0">Sorry, that isn't on list — I couldn't find "${esc(qTrim)}". Try chicken, beef, doubles, roti, or an area like Chaguanas.</p><button class="chip" data-act="clearFilters" style="margin-top:10px">Show All Spots</button></div>`
     : `<div class="sec"><p class="mut">No spots match your filters. Tap Clear to see all spots.</p></div>`;
   $("#homeList").innerHTML = list.map(spotCard).join("") || emptyHtml;
 
@@ -1024,46 +1024,61 @@ async function blobToBase64(blob) {
 }
 
 async function recordAndTranscribe() {
-  if (typeof window.AndroidBridge?.hasAudioPermission === "function") {
-    try {
-      if (!window.AndroidBridge.hasAudioPermission()) {
-        window.AndroidBridge.requestAudioPermission?.();
-        return "__PERM_REQUESTED__";
-      }
-    } catch (_) {}
-  }
-
   if (ACTIVE_RECORDER && ACTIVE_RECORDER.state === "recording") {
     try {
       ACTIVE_RECORDER.stop();
     } catch (_) {}
-    return "__STOPPED__";
+    return { status: "stopped", text: "" };
   }
 
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-    return null;
+  let androidMicGranted = null;
+  if (typeof window.AndroidBridge?.hasAudioPermission === "function") {
+    try {
+      androidMicGranted = !!window.AndroidBridge.hasAudioPermission();
+    } catch (_) {
+      androidMicGranted = null;
+    }
+  }
+
+  const mrSupported = !!(navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined");
+  const srSupported = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  console.log("mic permission state =", androidMicGranted === null ? "web-runtime" : androidMicGranted ? "granted" : "denied");
+  console.log("MediaRecorder supported =", mrSupported);
+  console.log("SpeechRecognition supported =", srSupported);
+
+  if (androidMicGranted === false) {
+    try {
+      window.AndroidBridge.requestAudioPermission?.();
+    } catch (_) {}
+    return { status: "denied", text: "" };
+  }
+
+  if (!mrSupported) {
+    return { status: "unsupported", text: "" };
   }
 
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err) {
-    if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
-      return "__PERM_DENIED__";
+    const errName = err?.name || err?.message || String(err);
+    console.log("transcribe error = getUserMedia:", errName);
+    if (androidMicGranted === null && (errName === "NotAllowedError" || errName === "PermissionDeniedError")) {
+      return { status: "denied", text: "" };
     }
-    return null;
+    return { status: "mr_failed", text: "" };
   }
 
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (txt) => {
+    const finish = (resObj) => {
       if (!settled) {
         settled = true;
         ACTIVE_RECORDER = null;
         stream.getTracks().forEach((t) => {
           try { t.stop(); } catch (_) {}
         });
-        resolve(txt);
+        resolve(resObj);
       }
     };
 
@@ -1076,11 +1091,17 @@ async function recordAndTranscribe() {
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) chunks.push(ev.data);
       };
-      recorder.onerror = () => finish(null);
+      recorder.onerror = (ev) => {
+        console.log("transcribe error = recorder error:", ev?.error?.name || "MediaRecorder");
+        finish({ status: "mr_failed", text: "" });
+      };
       recorder.onstop = async () => {
         try {
           const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
-          if (blob.size < 256) return finish(null);
+          if (blob.size < 256) {
+            console.log("transcribe error = audio too short (" + blob.size + " bytes)");
+            return finish({ status: "no_speech", text: "" });
+          }
           toast("⏳ Transcribing...");
           const audioBase64 = await blobToBase64(blob);
           const res = await fetchWithTimeout(API("/.netlify/functions/transcribe"), {
@@ -1089,11 +1110,16 @@ async function recordAndTranscribe() {
             body: JSON.stringify({ audioBase64, audio: audioBase64 }),
           }, 15000);
           const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || "Transcribe failed");
+          if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
           const txt = (data.text || data.transcript || "").trim();
-          finish(txt || "");
-        } catch (_) {
-          finish(null);
+          if (!txt) {
+            console.log("transcribe error = empty transcript returned");
+            return finish({ status: "no_speech", text: "" });
+          }
+          finish({ status: "ok", text: txt });
+        } catch (err) {
+          console.log("transcribe error =", err?.message || String(err));
+          finish({ status: "no_speech", text: "" });
         }
       };
 
@@ -1104,8 +1130,9 @@ async function recordAndTranscribe() {
           try { recorder.stop(); } catch (_) {}
         }
       }, 5000);
-    } catch (_) {
-      finish(null);
+    } catch (err) {
+      console.log("transcribe error = MediaRecorder start:", err?.message || String(err));
+      finish({ status: "mr_failed", text: "" });
     }
   });
 }
@@ -1130,11 +1157,8 @@ async function speechRecognitionFallback() {
       r.maxAlternatives = 1;
       r.onresult = (e) => done((e.results?.[0]?.[0]?.transcript || "").trim());
       r.onerror = (e) => {
-        if (e && (e.error === "not-allowed" || e.error === "service-not-allowed")) {
-          done("__PERM_DENIED__");
-        } else {
-          done("");
-        }
+        console.log("transcribe error = SpeechRecognition fallback:", e?.error || "error");
+        done("");
       };
       r.onend = () => done("");
       r.start();
@@ -1142,32 +1166,51 @@ async function speechRecognitionFallback() {
         try { r.stop(); } catch (_) {}
         done("");
       }, 7000);
-    } catch (_) {
+    } catch (err) {
+      console.log("transcribe error = SpeechRecognition init:", err?.message || String(err));
       done(null);
     }
   });
 }
 
-async function voiceToText(keepCode = false) {
-  const recResult = await recordAndTranscribe();
-  if (recResult === "__PERM_REQUESTED__" || recResult === "__PERM_DENIED__" || recResult === "__STOPPED__") {
-    if (recResult === "__PERM_REQUESTED__") toast("Allow Microphone permission, then tap mic again");
-    if (recResult === "__PERM_DENIED__") toast("Microphone blocked — enable in Settings > Permissions");
-    return keepCode ? recResult : "";
+async function voiceToText(detailed = false) {
+  const rec = await recordAndTranscribe();
+  if (rec.status === "stopped") {
+    return detailed ? rec : "";
   }
-  if (recResult !== null && recResult !== "") return recResult;
+  if (rec.status === "denied") {
+    if (!detailed) toast("Mic denied - tap mic again to allow, or type instead");
+    return detailed ? rec : "";
+  }
+  if (rec.status === "ok" && rec.text) {
+    return detailed ? rec : rec.text;
+  }
+  if (rec.status === "no_speech") {
+    if (!detailed) toast("Didn't hear that - try again or type chicken, beef, doubles");
+    return detailed ? rec : "";
+  }
 
-  const srResult = await speechRecognitionFallback();
-  if (srResult === "__PERM_DENIED__") {
-    toast("Microphone blocked — enable in Settings > Permissions");
-    return keepCode ? "__PERM_DENIED__" : "";
+  // Fallback ONLY if MediaRecorder was unsupported or failed to start
+  const srText = await speechRecognitionFallback();
+  if (srText) {
+    const okObj = { status: "ok", text: srText };
+    return detailed ? okObj : srText;
   }
-  if (srResult === null && recResult === null) {
-    if (!keepCode) toast("Voice not supported — type instead");
-    return keepCode ? "__UNSUPPORTED__" : "";
+
+  if (rec.status === "unsupported" && srText === null) {
+    if (!detailed) toast("Voice not supported on this device - type instead");
+    return detailed ? { status: "unsupported", text: "" } : "";
   }
-  if (!srResult && !keepCode) toast("Didn't catch that — try again or type");
-  return srResult || "";
+
+  const fallbackStatus = rec.status === "unsupported" ? "unsupported" : "no_speech";
+  if (!detailed) {
+    toast(
+      fallbackStatus === "unsupported"
+        ? "Voice not supported on this device - type instead"
+        : "Didn't hear that - try again or type chicken, beef, doubles"
+    );
+  }
+  return detailed ? { status: fallbackStatus, text: "" } : "";
 }
 
 async function voiceSearch() {
@@ -1190,38 +1233,35 @@ async function voiceSearch() {
   }
 
   try {
-    const raw = await voiceToText(true);
-    if (raw === "__STOPPED__") return;
-    if (raw === "__PERM_REQUESTED__") {
+    const res = await voiceToText(true);
+    if (res.status === "stopped") return;
+    if (res.status === "denied") {
+      const msg = "Mic denied - tap mic again to allow, or type instead";
       if (statusEl) {
         statusEl.className = "voice-status warn";
-        statusEl.textContent = "🎤 Allow Microphone permission when prompted, then tap the mic again.";
+        statusEl.textContent = msg;
       }
+      toast(msg);
       return;
     }
-    if (raw === "__PERM_DENIED__") {
+    if (res.status === "unsupported") {
+      const msg = "Voice not supported on this device - type instead";
       if (statusEl) {
         statusEl.className = "voice-status warn";
-        statusEl.textContent = "🎤 Microphone blocked — go to Settings > Apps > What We Eating > Permissions > Microphone > Allow.";
+        statusEl.textContent = msg;
       }
-      return;
-    }
-    if (raw === "__UNSUPPORTED__") {
-      if (statusEl) {
-        statusEl.className = "voice-status warn";
-        statusEl.textContent = "🎤 Voice input is not available on this browser — type in the search bar instead.";
-      }
-      toast("Voice not supported — type instead");
+      toast(msg);
       return;
     }
 
-    const t = String(raw || "").replace(/[.!?]+$/g, "").trim();
-    if (!t) {
+    const t = String(res.text || "").replace(/[.!?]+$/g, "").trim();
+    if (!t || res.status === "no_speech") {
+      const msg = "Didn't hear that - try again or type chicken, beef, doubles";
       if (statusEl) {
         statusEl.className = "voice-status warn";
-        statusEl.textContent = "🎤 Didn't catch that — tap the mic and say a food or area (e.g. chicken, beef, Chaguanas).";
+        statusEl.textContent = msg;
       }
-      toast("Didn't catch that — try again");
+      toast(msg);
       return;
     }
 
@@ -1230,12 +1270,12 @@ async function voiceSearch() {
     renderHome();
     const matchesCount = filteredSpots().length;
     if (!matchesCount) {
-      const sorryMsg = `Sorry, I couldn't find "${t}" — try chicken, beef, doubles, roti.`;
+      const sorryMsg = `Sorry, that isn't on list — couldn't find "${t}". Try chicken, beef, doubles, roti.`;
       if (statusEl) {
         statusEl.className = "voice-status warn";
         statusEl.textContent = sorryMsg;
       }
-      toast("Sorry, that isn't on the list");
+      toast("Sorry, that isn't on list");
     } else {
       if (statusEl) {
         statusEl.className = "voice-status";
