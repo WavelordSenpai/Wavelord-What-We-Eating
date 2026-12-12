@@ -1,0 +1,8 @@
+{
+  "name": "What We Eating?",
+  "description": "Trinidad & Tobago food spot finder — compare prices, scan menus, vote with family, and chat with Wave Buddy.",
+  "requestFramePermissions": [
+    "geolocation",
+    "microphone"
+  ]
+}

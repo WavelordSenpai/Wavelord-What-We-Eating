@@ -4,50 +4,63 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ff4d2e">
+<meta name="description" content="Trinidad &amp; Tobago food spot finder — compare prices, scan menus, vote with family, and chat with Wave Buddy.">
+<meta property="og:title" content="What We Eating?">
+<meta property="og:description" content="Find the best doubles, roti, beef, and local eats across Trinidad &amp; Tobago — compare prices and vote with family.">
 <title>What We Eating?</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
+<link rel="icon" href="assets/icon-192.png">
 <link rel="stylesheet" href="style.css">
 <style>
 /* Splash-only styles — keep in index so splash works even if style.css lags */
-#splash{position:fixed;inset:0;z-index:999;background:#0f0f12;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .6s,visibility .6s}
+#splash{position:fixed;inset:0;z-index:10000;background:radial-gradient(circle at 50% 25%,#261310 0%,#0f0f12 72%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;transition:opacity .45s,visibility .45s}
 #splash.done{opacity:0;visibility:hidden;pointer-events:none}
-.splash-title{font-size:4rem;text-align:center;margin-top:18px;line-height:.9}
-.splash-sub{color:#ffb8a8;margin-top:10px;font-size:1rem;text-align:center}
-.splash-burger{width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd54d,#ff7a3c 60%,#ff4d2e);display:flex;align-items:center;justify-content:center;font-size:5rem;animation:bob 2s ease-in-out infinite}
+.splash-title{font-size:3.2rem;font-weight:900;text-align:center;margin-top:18px;line-height:.95;color:#fff}
+.splash-sub{color:#ffb8a8;margin-top:10px;font-size:1rem;text-align:center;max-width:340px}
+.splash-burger{width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd54d,#ff7a3c 60%,#ff4d2e);display:flex;align-items:center;justify-content:center;font-size:4.5rem;box-shadow:0 18px 48px rgba(255,77,46,.35);animation:bob 2s ease-in-out infinite}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
-.splash-btn{margin-top:26px;background:#ff4d2e;color:#fff;border:none;padding:18px 34px;border-radius:999px;font-size:1.15rem;font-weight:900;cursor:pointer}
+.splash-btn{margin-top:26px;background:linear-gradient(135deg,#ff4d2e,#ff7a3c);color:#fff;border:none;padding:16px 34px;border-radius:999px;font-size:1.1rem;font-weight:900;cursor:pointer;box-shadow:0 10px 28px rgba(255,77,46,.35)}
 .splash-btn:active{transform:scale(.97)}
 </style>
 </head>
 <body>
 <header id="topbar">
-  <button class="icon-btn" data-act="go" data-v="home">🍔</button>
-  <div class="brand"><span>What We Eating?</span><span class="sub">Trinidad &amp; Tobago</span></div>
-  <div class="hdr-actions">
-    <button class="icon-btn" data-act="openBuddy">💬</button>
-    <button class="icon-btn" data-act="minimizeToBubble" title="Minimize to bubble">🍔</button>
+  <div class="topbar-inner">
+    <button class="icon-btn brand-btn" data-act="go" data-v="home" aria-label="Home">🍔</button>
+    <div class="brand" data-act="go" data-v="home">
+      <span class="brand-title">What We Eating?</span>
+      <span class="brand-sub">Trinidad &amp; Tobago</span>
+    </div>
+    <div class="hdr-actions">
+      <button class="icon-btn badge-btn" data-act="go" data-v="favs" title="Favourites" aria-label="Favourites">❤️<span id="favBadge" class="badge-count" style="display:none">0</span></button>
+      <button class="icon-btn" data-act="go" data-v="top10" title="Top 10" aria-label="Top 10">🏆</button>
+      <button class="icon-btn" data-act="openBuddy" title="Wave Buddy" aria-label="Wave Buddy">💬</button>
+      <button class="icon-btn" data-act="minimizeToBubble" title="Minimize to Floating Buddy" aria-label="Minimize to Floating Buddy">➖</button>
+    </div>
   </div>
 </header>
+
 <main>
 <section class="view active" id="v-home">
-  <h1>What We Eating?</h1>
-  <p class="sub">Find the best doubles, roti, beef — without the guessing.</p>
+  <div class="hero-intro">
+    <h1>What We Eating?</h1>
+    <p class="sub">Find the best doubles, roti, beef &amp; local eats — without the guessing.</p>
+  </div>
   <div class="search-row">
-    <input id="vQ" placeholder="Search doubles, roti, beef...">
-    <button class="icon-btn" data-act="voiceSearch">🎤</button>
-    <button class="chip" data-act="nearMe">📍 Near Me</button>
+    <input id="vQ" type="search" placeholder="Search doubles, roti, beef, area...">
+    <button class="icon-btn" data-act="voiceSearch" title="Voice search" aria-label="Voice search">🎤</button>
+    <button class="chip" id="nearMeBtn" data-act="nearMe">📍 Near Me</button>
   </div>
   <div class="chips" id="chips"></div>
   <div class="filters">
     <label>Area <select id="fArea"></select></label>
-    <label>Price <select id="fPrice"><option value="">Any price</option><option value="1">$</option><option value="2">$$</option><option value="3">$$$</option></select></label>
-    <label>Sort <select id="fSort"><option value="rec">Recommended</option><option value="low">Lowest price</option><option value="rating">Top rated</option></select></label>
-    <button class="chip" data-act="clearFilters">Clear</button>
+    <label>Price <select id="fPrice"><option value="">Any price</option><option value="1">$ (Budget)</option><option value="2">$$ (Mid)</option><option value="3">$$$ (Treat)</option></select></label>
+    <label>Sort <select id="fSort"><option value="rec">Recommended</option><option value="low">Lowest price</option><option value="rating">Top rated</option><option value="near">Nearest</option></select></label>
+    <button class="chip clear-btn" data-act="clearFilters">Clear</button>
   </div>
-  <div class="row" style="justify-content:space-between;align-items:center">
+  <div class="list-meta-bar">
     <span class="mut" id="homeCount"></span>
-    <button class="chip" data-act="roulette">🎲 Roulette</button>
+    <button class="chip accent-chip" data-act="roulette">🎲 Roulette</button>
   </div>
   <div id="homeList" class="stack"></div>
   <div id="forYou" class="sec"></div>
@@ -55,94 +68,230 @@
   <div id="trendSec"></div>
   <div id="top10Sec"></div>
 </section>
-<section class="view" id="v-browse"><h2>Browse All Spots</h2><div id="browseList" class="stack"></div></section>
-<section class="view" id="v-top10"><h2>🏆 Top 10</h2><div id="top10Out" class="stack"></div></section>
-<section class="view" id="v-compare">
-  <h2>Compare</h2>
-  <div class="card"><div class="cardBody">
-  <label>Craving <select id="cCraving"></select></label>
-  <label style="margin-top:8px">Area <select id="cArea"></select></label>
-  <button class="primary" data-act="doCompare" style="margin-top:10px">Compare Now</button>
-  </div></div>
-  <div id="compareOut"></div>
+
+<section class="view" id="v-browse">
+  <div class="secHead">
+    <h2>🔍 Browse All Spots</h2>
+    <span class="mut" id="browseCount"></span>
+  </div>
+  <p class="sub" style="margin-bottom:12px">Every spot saved in your guide across Trinidad &amp; Tobago.</p>
+  <div id="browseList" class="stack"></div>
 </section>
+
+<section class="view" id="v-top10">
+  <div class="secHead">
+    <h2>🏆 Top 10 Spots</h2>
+    <button class="chip" data-act="go" data-v="home">← Back</button>
+  </div>
+  <p class="sub" style="margin-bottom:12px">Highest rated spots right now.</p>
+  <div id="top10Out" class="stack"></div>
+</section>
+
+<section class="view" id="v-compare">
+  <h2>⚖️ Compare Prices</h2>
+  <p class="sub" style="margin-bottom:12px">See prices side-by-side before you leave home.</p>
+  <div class="card"><div class="cardBody">
+    <div class="filters" style="margin-top:0">
+      <label>Craving <select id="cCraving"></select></label>
+      <label>Area <select id="cArea"></select></label>
+    </div>
+    <button class="primary big" data-act="doCompare" style="margin-top:12px">Compare Now</button>
+  </div></div>
+  <div id="compareOut" style="margin-top:12px"></div>
+</section>
+
 <section class="view" id="v-vote">
   <h2>🗳️ Family Vote</h2>
+  <p class="sub" style="margin-bottom:12px">Create a live poll, share the link on WhatsApp, and let everyone pick once.</p>
   <div class="card"><div class="cardBody">
-  <label>Title <input id="vTitle" placeholder="What We Eating? Sunday"></label>
-  <label style="margin-top:8px">Options (comma separated) <input id="vOpt" placeholder="KFC, Doubles, Pizza"></label>
-  <div class="row" style="margin-top:10px"><button class="primary" data-act="createVote">Create Vote</button><button class="chip" data-act="clearAllVotes">Clear / Start New</button></div>
-  <label style="margin-top:10px">Share link <input id="voteLinkInput" readonly placeholder="Create a vote to get a link"></label>
-  <div class="row" style="margin-top:8px"><button class="chip" data-act="shareVote">🔗 Copy Link</button><button class="chip" data-act="copyVoteLink">📋 Copy</button></div>
+    <label>Vote Title <input id="vTitle" placeholder="What We Eating? Sunday"></label>
+    <label style="margin-top:10px;display:block">Options (comma separated) <input id="vOpt" placeholder="KFC, Doubles, Pizza, Roti"></label>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" data-act="createVote">Create Vote</button>
+      <button class="chip" data-act="clearAllVotes">Clear / Start New</button>
+    </div>
+    <label style="margin-top:12px;display:block">Share link <input id="voteLinkInput" readonly placeholder="Create a vote to get a shareable link"></label>
+    <div class="row" style="margin-top:8px">
+      <button class="chip" data-act="shareVote">🔗 Share Link</button>
+      <button class="chip" data-act="copyVoteLink">📋 Copy Link</button>
+    </div>
   </div></div>
-  <div id="voteOut"></div>
+  <div id="voteOut" style="margin-top:12px"></div>
 </section>
-<section class="view" id="v-favs"><h2>❤️ Favourites</h2><div id="favOut" class="stack"></div></section>
+
+<section class="view" id="v-favs">
+  <div class="secHead">
+    <h2>❤️ Favourites</h2>
+    <button class="chip" data-act="go" data-v="home">← Back</button>
+  </div>
+  <p class="sub" style="margin-bottom:12px">Your saved go-to spots.</p>
+  <div id="favOut" class="stack"></div>
+</section>
+
 <section class="view" id="v-add">
-  <h2 id="addTitle">➕ Add / Edit Spot <span style="font-size:.7rem;background:#ff4d2e;padding:3px 8px;border-radius:999px">ADMIN ONLY</span></h2>
-  <div id="editBanner" class="sec" style="display:none;background:#2a1a00"></div>
-  <div class="card"><div class="cardBody">
-  <label>Name <input id="fName" placeholder="Spot name"></label>
-  <label style="margin-top:8px">Area <input id="fArea2" placeholder="San Juan"></label>
-  <label style="margin-top:8px">Phone <input id="fPhone" placeholder="868-..."></label>
-  <h3 style="margin-top:14px">Menu Items</h3>
-  <div id="menuRows"></div>
-  <div class="row" style="margin-top:8px"><button class="chip" data-act="addMenuRow">+ Add Item</button><button class="chip" data-act="pasteMenu">Paste Menu → Add</button><button class="chip" data-act="voiceMenu">🎤 Speak Menu</button></div>
-  <label style="margin-top:10px">Or paste menu (one per line) <textarea id="aMenu" rows="4" placeholder="Beef Burger - $85&#10;Fries - $35"></textarea></label>
-  <div class="row" style="margin-top:10px"><button class="chip" data-act="scanCamera">📸 Take Photo</button><button class="chip" data-act="scanUpload">📁 Upload Photo</button></div>
-  <p id="scanStatus" class="mut" style="margin-top:6px"></p>
-  <label style="margin-top:10px">Photos <input id="aPhotos" type="file" accept="image/*" multiple></label>
-  <div id="aPhotoPrev" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div>
-  <div class="row" style="margin-top:14px"><button class="primary" data-act="saveSpot">Save Spot</button><button class="chip" id="cancelEditBtn" data-act="cancelEdit" style="display:none">Cancel Edit</button></div>
+  <h2 id="addTitle">➕ Add / Edit Spot <span class="admin-pill">ADMIN</span></h2>
+  <div class="card admin-lock-card" style="margin-top:12px"><div class="cardBody">
+    <h3>🔒 Admin Unlock Required</h3>
+    <p class="sub" style="margin-bottom:12px">Enter the admin PIN to add, edit, or delete spots.</p>
+    <div class="row">
+      <input id="quickAdminPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Enter Admin PIN">
+      <button class="primary" data-act="quickAdminLogin" style="flex:0 0 auto">Unlock</button>
+    </div>
   </div></div>
+  <div class="admin-form-wrap">
+    <div id="editBanner" class="sec" style="display:none;background:#2a1a00;border:1px solid #ff9a00"></div>
+    <div class="card" style="margin-top:10px"><div class="cardBody">
+      <label>Spot Name <input id="fName" placeholder="e.g. Patel Doubles"></label>
+      <div class="filters" style="margin-top:10px">
+        <label>Area <input id="fArea2" placeholder="San Juan"></label>
+        <label>Phone <input id="fPhone" placeholder="868-..."></label>
+        <label>Price Tier
+          <select id="fPriceTier">
+            <option value="auto">Auto from menu</option>
+            <option value="1">$ (Budget)</option>
+            <option value="2">$$ (Mid)</option>
+            <option value="3">$$$ (Treat)</option>
+          </select>
+        </label>
+      </div>
+      <label style="margin-top:10px;display:block">Today's Special (optional) <input id="fSpecial" placeholder="e.g. Doubles $15 all day"></label>
+      <div class="secHead" style="margin-top:16px"><h3>Menu Items</h3><span id="menuItemCount" class="mut">0 items</span></div>
+      <div id="menuRows"></div>
+      <div class="chips" style="margin-top:10px">
+        <button class="chip" data-act="addMenuRow">+ Add Item</button>
+        <button class="chip" data-act="pasteMenu">Paste Menu → Add</button>
+        <button class="chip" data-act="voiceMenu">🎤 Speak Menu</button>
+      </div>
+      <label style="margin-top:12px;display:block">Or paste menu (one per line) <textarea id="aMenu" rows="3" placeholder="Beef Burger - $85&#10;Fries - $35"></textarea></label>
+      <div class="chips" style="margin-top:10px">
+        <button class="chip" data-act="scanCamera">📸 Scan Photo</button>
+        <button class="chip" data-act="scanUpload">📁 Upload Menu Photos (1+)</button>
+      </div>
+      <p id="scanStatus" class="mut" style="margin-top:6px"></p>
+      <label style="margin-top:12px;display:block">Spot Photos <input id="aPhotos" type="file" accept="image/*" multiple></label>
+      <div id="aPhotoPrev" class="photoRow"></div>
+      <div class="row" style="margin-top:16px">
+        <button class="primary" data-act="saveSpot">Save Spot</button>
+        <button class="chip" id="cancelEditBtn" data-act="cancelEdit" style="display:none">Cancel Edit</button>
+      </div>
+    </div></div>
+  </div>
 </section>
+
 <section class="view" id="v-settings">
   <h2>⚙️ Settings</h2>
-  <div class="card"><div class="cardBody">
-  <h3>Admin</h3>
-  <p id="adminOut" class="mut">Admin OFF</p>
-  <label>PIN <input id="adminPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Admin PIN"></label>
-  <div class="row" style="margin-top:8px"><button class="primary" data-act="adminLogin">Unlock Admin</button><button class="chip" data-act="adminLogout">Lock Admin</button></div>
-  <h3 style="margin-top:16px">Display</h3>
-  <div class="row"><button class="chip" data-act="bigText" data-bigtext>🔍 Big Text</button><button class="chip" data-act="tutorial">📖 Tutorial</button></div>
-  <h3 style="margin-top:16px">Backup</h3>
-  <div class="row"><button class="chip" data-act="backup">💾 Backup</button><button class="chip" data-act="restore">📥 Restore</button></div>
-  <h3 style="margin-top:16px">Help</h3>
-  <div class="row"><button class="chip" data-act="report">🐛 Report Problem</button></div>
-  <p class="mut" style="margin-top:10px">Report sends to vireshsingh26@protonmail.com</p>
+  <div class="card" style="margin-top:12px"><div class="cardBody">
+    <h3>🔐 Admin Access</h3>
+    <p id="adminOut" class="mut" style="margin:6px 0 10px">Admin OFF</p>
+    <label>PIN <input id="adminPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Admin PIN"></label>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" data-act="adminLogin">Unlock Admin</button>
+      <button class="chip" data-act="adminLogout">Lock Admin</button>
+    </div>
+
+    <h3 style="margin-top:20px">🎨 Display &amp; Guide</h3>
+    <div class="chips" style="margin-top:8px">
+      <button class="chip" data-act="bigText" data-bigtext>🔍 Big Text</button>
+      <button class="chip" data-act="tutorial">📖 View Tutorial</button>
+    </div>
+
+    <h3 style="margin-top:20px">💾 Backup &amp; Restore</h3>
+    <div class="chips" style="margin-top:8px">
+      <button class="chip" data-act="backup">💾 Export Backup</button>
+      <button class="chip" data-act="restore">📥 Restore Backup</button>
+    </div>
+
+    <h3 style="margin-top:20px">🛠️ Help &amp; Support</h3>
+    <div class="chips" style="margin-top:8px">
+      <button class="chip" data-act="report">🐛 Report Problem</button>
+    </div>
+    <p class="mut" style="margin-top:10px">Support: vireshsingh26@protonmail.com</p>
   </div></div>
 </section>
 </main>
+
 <nav id="nav">
-  <button data-act="go" data-v="home" data-v2="home" class="on">🏠<span>Home</span></button>
-  <button data-act="go" data-v="browse">🔍<span>Browse</span></button>
-  <button data-act="go" data-v="compare">⚖️<span>Compare</span></button>
-  <button data-act="go" data-v="vote">🗳️<span>Vote</span></button>
-  <button data-act="go" data-v="add">➕<span>Add</span></button>
-  <button data-act="go" data-v="settings">⚙️<span>Settings</span></button>
+  <button data-act="go" data-v="home" class="on"><span>🏠</span>Home</button>
+  <button data-act="go" data-v="browse"><span>🔍</span>Browse</button>
+  <button data-act="go" data-v="compare"><span>⚖️</span>Compare</button>
+  <button data-act="go" data-v="vote"><span>🗳️</span>Vote</button>
+  <button data-act="go" data-v="add"><span>➕</span>Add</button>
+  <button data-act="go" data-v="settings"><span>⚙️</span>Settings</button>
 </nav>
-<button id="buddyFab" data-act="openBuddy">🍔</button>
-<div id="buddyPanel">
-  <div class="buddyHead"><b>🍔 Wave Buddy</b><div><button class="chip" data-act="buddyMinimize">— Minimize</button><button class="chip" data-act="buddyClose">✕</button></div></div>
-  <div id="buddyMsgs"></div>
-  <div class="buddyInput"><input id="buddyText" placeholder="Ask me anything..."><button class="icon-btn" data-act="buddyVoice">🎤</button><button class="primary" data-act="buddySend">Send</button></div>
+
+<button id="buddyFab" aria-label="Floating Wave Buddy">🍔</button>
+<div id="buddyMenu" aria-hidden="true">
+  <div class="buddyMenuHead">
+    <b>🍔 Wave Buddy</b>
+    <button class="chip sm" data-act="closeBuddyMenu">✕</button>
+  </div>
+  <button class="buddyMenuBtn" data-act="buddyMenuReturn">📱 Open App</button>
+  <button class="buddyMenuBtn primary-opt" data-act="buddyMenuAI">💬 Talk to AI</button>
+  <button class="buddyMenuBtn danger-opt" data-act="buddyMenuLeave">🚪 Exit App</button>
 </div>
-<div id="reportModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.8); z-index:999; padding:20px;">
-  <div style="background:#1a1a1a; border-radius:16px; padding:20px; max-width:500px; margin:40px auto;">
-    <h2>🐛 Report Problem</h2>
-    <p>Screenshot + tell us what happened. It sends to Wavelord.</p>
-    <textarea id="reportText" rows="5" style="width:100%; background:#222; color:#fff; border-radius:12px; padding:12px;" placeholder="What broke? What were you tapping?"></textarea>
-    <button onclick="sendReport()" style="width:100%; background:#c00; color:#fff; padding:14px; border:none; border-radius:12px; margin-top:12px; font-weight:bold;">📧 Send Report to Wavelord</button>
-    <button onclick="document.getElementById('reportModal').style.display='none'" style="width:100%; background:#333; color:#fff; padding:12px; border:none; border-radius:12px; margin-top:8px;">Close</button>
+<div id="minimizedScreen" aria-hidden="true">
+  <div class="min-card">
+    <div style="font-size:2.4rem">🍔</div>
+    <h2>Collapsed to Wave Buddy</h2>
+    <p class="sub">Drag the floating 🍔 bubble anywhere, then tap it for <b>Open App</b>, <b>Talk to AI</b>, or <b>Exit App</b>.</p>
   </div>
 </div>
+<div id="buddyPanel">
+  <div class="buddyHead">
+    <b>🍔 Wave Buddy</b>
+    <div class="hdr-actions">
+      <button class="chip sm" data-act="buddyMinimize" title="Minimize to Floating Buddy">— Minimize</button>
+      <button class="chip sm" data-act="buddyClear" title="Clear chat">🗑️</button>
+      <button class="chip sm" data-act="buddyClose">✕</button>
+    </div>
+  </div>
+  <div id="buddyMsgs"></div>
+  <div class="buddyInput">
+    <input id="buddyText" placeholder="Ask me anything — cheap doubles, roti...">
+    <button class="icon-btn" data-act="buddyVoice" title="Voice input" aria-label="Voice input">🎤</button>
+    <button class="primary" data-act="buddySend">Send</button>
+  </div>
+</div>
+
+<div id="reportModal" class="report-modal">
+  <div class="report-card">
+    <h2>🐛 Report Problem</h2>
+    <p class="sub" style="margin:6px 0 12px">Tell us what happened. We will copy the report and open your email app.</p>
+    <textarea id="reportText" rows="5" placeholder="What broke? What were you tapping?"></textarea>
+    <button class="primary big" data-act="sendReport" style="margin-top:12px">📧 Send Report to Wavelord</button>
+    <button class="chip" data-act="closeReport" style="width:100%;margin-top:8px;text-align:center">Close</button>
+  </div>
+</div>
+
 <div class="modal" id="modal"><div class="modal-inner"><div id="modalBody"></div></div></div>
-<div id="splash"><div class="splash-burger">🍔</div><div class="splash-title">What We<br>Eating?</div><p class="splash-sub">Find the best doubles, roti, beef — without the guessing.</p><button class="splash-btn" data-act="skipSplash">TAP TO EAT 🍔</button><button class="chip" data-act="skipSplash" style="margin-top:10px;background:transparent;border:1px solid #555;color:#fff">Skip →</button></div>
-<div id="onboard"><div class="obCard"><div id="obEm" style="font-size:3rem">🔍</div><h2 id="obH"></h2><p id="obP"></p><button class="primary" id="obBtn" data-act="obNext">Next</button><button class="chip" data-act="obSkip" style="margin-top:8px">Skip</button></div></div>
-<div id="lightbox"><div class="lbTop"><button class="chip" data-act="lbPrev">←</button><span id="lbCount"></span><button class="chip" data-act="lbNext">→</button><button class="chip" data-act="lbClose">✕</button></div><img id="lightboxImg"></div>
+<div id="splash">
+  <div class="splash-burger">🍔</div>
+  <div class="splash-title">What We<br>Eating?</div>
+  <p class="splash-sub">Find the best doubles, roti, beef — without the guessing.</p>
+  <button class="splash-btn" data-act="skipSplash">TAP TO EAT 🍔</button>
+  <button class="chip" data-act="skipSplash" style="margin-top:12px;background:transparent;border:1px solid #555;color:#fff">Skip →</button>
+</div>
+<div id="onboard">
+  <div class="obCard">
+    <div id="obEm" class="em">🔍</div>
+    <h2 id="obH"></h2>
+    <p id="obP" class="sub"></p>
+    <button class="primary big" id="obBtn" data-act="obNext">Next</button>
+    <button class="chip" data-act="obSkip" style="width:100%">Skip Tutorial</button>
+  </div>
+</div>
+<div id="lightbox">
+  <div class="lbTop">
+    <button class="chip" data-act="lbPrev">← Prev</button>
+    <span id="lbCount" class="mut"></span>
+    <button class="chip" data-act="lbNext">Next →</button>
+    <button class="chip" data-act="lbClose">✕ Close</button>
+  </div>
+  <img id="lightboxImg" alt="Spot photo">
+</div>
 <div id="toast"></div>
 <input type="file" id="scanInputCamera" accept="image/*" capture="environment" style="display:none">
-<input type="file" id="scanInputUpload" accept="image/*" style="display:none">
+<input type="file" id="scanInputUpload" accept="image/*" multiple style="display:none">
 <script src="app.js"></script>
 </body>
-                                                         </html>
+</html>

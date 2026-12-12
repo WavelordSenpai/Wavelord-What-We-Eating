@@ -1,6 +1,5 @@
-// Server vote — Netlify Blobs if available, else in-memory fallback (works for demo, use Blobs in prod)
-// NOTE: For real prod, connect Upstash Redis / Supabase. This file uses a global store so it works on Netlify without extra setup,
-// and it NEVER trusts localStorage as source of truth.
+const fs = require("fs");
+const path = require("path");
 
 function cors() {
   return {
@@ -11,16 +10,63 @@ function cors() {
   };
 }
 
-// In-memory store — survives across warm invocations, good for family voting in one session
-// For permanent storage, replace with Netlify Blobs: getStore("votes")
-let STORE = globalThis.__WWE_VOTES__ || (globalThis.__WWE_VOTES__ = {});
+const VOTE_FILE = path.join("/tmp", "wwe-votes.json");
 
-function getVote(id) { return STORE[id] || null; }
-function saveVote(v) { STORE[v.id] = v; return v; }
+function loadStore() {
+  if (globalThis.__WWE_VOTES__) return globalThis.__WWE_VOTES__;
+  try {
+    if (fs.existsSync(VOTE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(VOTE_FILE, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        globalThis.__WWE_VOTES__ = parsed;
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  globalThis.__WWE_VOTES__ = {};
+  return globalThis.__WWE_VOTES__;
+}
+
+function persistStore(store) {
+  try {
+    fs.writeFileSync(VOTE_FILE, JSON.stringify(store));
+  } catch (_) {}
+}
+
+function getVote(id) {
+  const store = loadStore();
+  return store[id] || null;
+}
+
+function saveVote(v) {
+  const store = loadStore();
+  store[v.id] = v;
+  persistStore(store);
+  return v;
+}
+
+function deleteVote(id) {
+  const store = loadStore();
+  if (store[id]) {
+    delete store[id];
+    persistStore(store);
+  }
+}
+
 function toPublic(v) {
   const counts = v.opts.map(() => 0);
-  Object.values(v.votes || {}).forEach((oi) => { if (counts[oi] !== undefined) counts[oi]++; });
-  return { id: v.id, title: v.title, opts: v.opts, votes: v.votes, counts, total: Object.keys(v.votes || {}).length, createdAt: v.createdAt };
+  Object.values(v.votes || {}).forEach((oi) => {
+    if (counts[oi] !== undefined) counts[oi]++;
+  });
+  return {
+    id: v.id,
+    title: v.title,
+    opts: v.opts,
+    votes: v.votes,
+    counts,
+    total: Object.keys(v.votes || {}).length,
+    createdAt: v.createdAt,
+  };
 }
 
 exports.handler = async (event) => {
@@ -33,12 +79,13 @@ exports.handler = async (event) => {
       if (!v) return { statusCode: 404, headers: cors(), body: JSON.stringify({ error: "Vote not found — link expired or wrong ID" }) };
       return { statusCode: 200, headers: cors(), body: JSON.stringify(toPublic(v)) };
     }
+
     const body = JSON.parse(event.body || "{}");
     const action = body.action;
 
     if (action === "create") {
-      const title = String(body.title || "What We Eating?").slice(0, 100);
-      const opts = Array.isArray(body.opts) ? body.opts.map(String).filter(Boolean).slice(0, 10) : [];
+      const title = String(body.title || "What We Eating?").trim().slice(0, 100) || "What We Eating?";
+      const opts = Array.isArray(body.opts) ? body.opts.map((s) => String(s).trim()).filter(Boolean).slice(0, 10) : [];
       if (opts.length < 2) return { statusCode: 400, headers: cors(), body: JSON.stringify({ error: "Need at least 2 options" }) };
       const id = Math.random().toString(36).slice(2, 10);
       const v = { id, title, opts, votes: {}, createdAt: Date.now() };
@@ -49,19 +96,18 @@ exports.handler = async (event) => {
     if (action === "vote") {
       const v = getVote(body.id);
       if (!v) return { statusCode: 404, headers: cors(), body: JSON.stringify({ error: "Vote not found" }) };
-      const voterId = String(body.voterId || "anon");
+      const voterId = String(body.voterId || "anon").slice(0, 64);
       const oi = Number(body.oi);
       if (!Number.isInteger(oi) || oi < 0 || oi >= v.opts.length) {
         return { statusCode: 400, headers: cors(), body: JSON.stringify({ error: "Invalid option index" }) };
       }
-      // 1 vote per voter — voting again REPLACES, never adds
       v.votes[voterId] = oi;
       saveVote(v);
       return { statusCode: 200, headers: cors(), body: JSON.stringify(toPublic(v)) };
     }
 
     if (action === "clear") {
-      if (STORE[body.id]) delete STORE[body.id];
+      if (body.id) deleteVote(body.id);
       return { statusCode: 200, headers: cors(), body: JSON.stringify({ ok: true }) };
     }
 
